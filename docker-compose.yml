@@ -1,0 +1,324 @@
+services:
+  cowrie:
+    image: cowrie/cowrie:3.1.10
+    container_name: honeytrap-cowrie
+    restart: unless-stopped
+    user: "999:999"
+    read_only: true
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.75"
+    mem_limit: 512m
+    environment:
+      - COWRIE_HONEYPOT_HOSTNAME=${COWRIE_HOSTNAME:-prod-web-eu-01}
+    ports:
+      - "${EXPOSURE_BIND_IP:-127.0.0.1}:${COWRIE_SSH_PORT:-2222}:2222"
+      - "${EXPOSURE_BIND_IP:-127.0.0.1}:${COWRIE_TELNET_PORT:-2223}:2223"
+    volumes:
+      - ./cowrie/etc/cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg:ro
+      - ./cowrie/etc/userdb.txt:/cowrie/cowrie-git/etc/userdb.txt:ro
+      - ./cowrie/honeyfs:/cowrie/cowrie-git/honeyfs:ro
+      - ./cowrie/txtcmds:/cowrie/cowrie-git/txtcmds:ro
+      - cowrie_logs:/cowrie/cowrie-git/var/log/cowrie
+      - cowrie_state:/cowrie/cowrie-git/var/lib/cowrie
+      - cowrie_tty:/cowrie/cowrie-git/var/lib/cowrie/tty
+      - cowrie_downloads:/cowrie/cowrie-git/var/lib/cowrie/downloads
+    tmpfs:
+      - /cowrie/cowrie-git/var/run:rw,noexec,nosuid,nodev,size=16m,uid=999,gid=999
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,uid=999,gid=999
+    networks:
+      - honeypot_net
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; s=socket.create_connection(('127.0.0.1', 2222), 2); s.close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  http-honeypot:
+    build:
+      context: ./http-honeypot
+      dockerfile: Dockerfile
+    image: honeytrap/http-honeypot:1.0.0
+    container_name: honeytrap-http
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.50"
+    mem_limit: 256m
+    environment:
+      - SIMULATION_MODE=${SIMULATION_MODE:-true}
+      - HTTP_LOG_PATH=/var/log/honeytrap/http.jsonl
+    ports:
+      - "${EXPOSURE_BIND_IP:-127.0.0.1}:${HTTP_HONEYPOT_PORT:-8080}:8080"
+    volumes:
+      - http_logs:/var/log/honeytrap
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000
+    networks:
+      - honeypot_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  enricher:
+    build:
+      context: ./enricher
+      dockerfile: Dockerfile
+    image: honeytrap/enricher:1.0.0
+    container_name: honeytrap-enricher
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.50"
+    mem_limit: 256m
+    environment:
+      - SIMULATION_MODE=${SIMULATION_MODE:-true}
+      - MAXMIND_ACCOUNT_ID=${MAXMIND_ACCOUNT_ID:-}
+      - MAXMIND_LICENSE_KEY=${MAXMIND_LICENSE_KEY:-}
+      - ABUSEIPDB_API_KEY=${ABUSEIPDB_API_KEY:-}
+      - ENRICHMENT_CACHE_TTL=${ENRICHMENT_CACHE_TTL:-86400}
+      - COWRIE_LOG_PATH=/logs/cowrie/cowrie.json
+      - HTTP_LOG_PATH=/logs/http/http.jsonl
+      - ENRICHED_LOG_PATH=/var/log/enriched/events.jsonl
+      - OFFSETS_PATH=/cache/offsets.json
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - cowrie_logs:/logs/cowrie:ro
+      - http_logs:/logs/http:ro
+      - enriched_logs:/var/log/enriched
+      - enricher_cache:/cache
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,uid=1000,gid=1000
+    networks:
+      - analytics_net
+    depends_on:
+      cowrie:
+        condition: service_healthy
+      http-honeypot:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.5
+    container_name: honeytrap-elasticsearch
+    restart: unless-stopped
+    user: "1000:0"
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "1.50"
+    mem_limit: 1536m
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.ml.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "${EXPOSURE_BIND_IP:-127.0.0.1}:${ES_PORT:-9200}:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,uid=1000,gid=0
+    networks:
+      - analytics_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.5
+    container_name: honeytrap-kibana
+    restart: unless-stopped
+    user: "1000:0"
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "1.00"
+    mem_limit: 1024m
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - TELEMETRY_ENABLED=false
+    ports:
+      - "${EXPOSURE_BIND_IP:-127.0.0.1}:${KIBANA_PORT:-5601}:5601"
+    volumes:
+      - kibana_data:/usr/share/kibana/data
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,uid=1000,gid=0
+    networks:
+      - analytics_net
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 45s
+
+  elastic-init:
+    build:
+      context: ./elastic
+      dockerfile: Dockerfile
+    image: honeytrap/elastic-init:1.0.0
+    container_name: honeytrap-elastic-init
+    restart: "no"
+    user: "1000:1000"
+    read_only: true
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.25"
+    mem_limit: 128m
+    environment:
+      - ELASTICSEARCH_URL=http://elasticsearch:9200
+      - KIBANA_URL=http://kibana:5601
+      - TEMPLATE_PATH=/config/index-template.json
+      - DASHBOARD_PATH=/config/dashboard.ndjson
+    volumes:
+      - ./elastic/index-template.json:/config/index-template.json:ro
+      - ./kibana/dashboard.ndjson:/config/dashboard.ndjson:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000
+    networks:
+      - analytics_net
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      kibana:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "print('ok')"]
+      interval: 30s
+      timeout: 5s
+      retries: 1
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.15.5
+    container_name: honeytrap-filebeat
+    restart: unless-stopped
+    user: "1000:0"
+    read_only: true
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.50"
+    mem_limit: 256m
+    command: ["--strict.perms=false", "-e"]
+    volumes:
+      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - enriched_logs:/var/log/enriched:ro
+      - filebeat_data:/usr/share/filebeat/data
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000
+    networks:
+      - analytics_net
+    depends_on:
+      enricher:
+        condition: service_healthy
+      elastic-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "filebeat", "test", "config", "--strict.perms=false", "-c", "/usr/share/filebeat/filebeat.yml"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  attacker-simulator:
+    build:
+      context: ./simulator
+      dockerfile: Dockerfile
+    image: honeytrap/attacker-simulator:1.0.0
+    container_name: honeytrap-simulator
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.25"
+    mem_limit: 192m
+    environment:
+      - SIMULATION_MODE=${SIMULATION_MODE:-true}
+      - SIMULATOR_INTERVAL_SECONDS=${SIMULATOR_INTERVAL_SECONDS:-30}
+      - SIMULATOR_INITIAL_BURST=${SIMULATOR_INITIAL_BURST:-true}
+      - COWRIE_HOST=cowrie
+      - COWRIE_PORT=2222
+      - HTTP_HONEYPOT_URL=http://http-honeypot:8080
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000
+    networks:
+      - honeypot_net
+    depends_on:
+      cowrie:
+        condition: service_healthy
+      http-honeypot:
+        condition: service_healthy
+      filebeat:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import pathlib; assert pathlib.Path('/proc/1/cmdline').exists()"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  honeypot_net:
+    driver: bridge
+  analytics_net:
+    driver: bridge
+
+volumes:
+  cowrie_logs:
+  cowrie_state:
+  cowrie_tty:
+  cowrie_downloads:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=128m,noexec,nosuid,nodev,uid=999,gid=999"
+  http_logs:
+  enriched_logs:
+  enricher_cache:
+  filebeat_data:
+  es_data:
+  kibana_data:

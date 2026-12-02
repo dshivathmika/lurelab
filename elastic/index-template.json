@@ -1,0 +1,88 @@
+{
+  "index_patterns": ["honeytrap-events*"],
+  "priority": 500,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "index.refresh_interval": "2s"
+    },
+    "mappings": {
+      "dynamic": true,
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "timestamp": { "type": "date" },
+        "event_id": { "type": "keyword" },
+        "honeypot": { "type": "keyword" },
+        "protocol": { "type": "keyword" },
+        "src_ip": { "type": "ip" },
+        "raw_src_ip": { "type": "ip" },
+        "src_port": { "type": "integer" },
+        "dst_port": { "type": "integer" },
+        "session_id": { "type": "keyword" },
+        "event_type": { "type": "keyword" },
+        "username": { "type": "keyword" },
+        "password": { "type": "keyword" },
+        "command": {
+          "type": "text",
+          "fields": {
+            "keyword": { "type": "keyword", "ignore_above": 1024 }
+          }
+        },
+        "file_hash": { "type": "keyword" },
+        "file_url": { "type": "keyword" },
+        "tty_log_path": { "type": "keyword" },
+        "session_replay_url": { "type": "keyword" },
+        "http_method": { "type": "keyword" },
+        "http_path": { "type": "keyword" },
+        "http_user_agent": { "type": "keyword" },
+        "http_body": { "type": "text" },
+        "http_classification": { "type": "keyword" },
+        "country": { "type": "keyword" },
+        "country_code": { "type": "keyword" },
+        "city": { "type": "keyword" },
+        "asn": { "type": "keyword" },
+        "asn_number": { "type": "integer" },
+        "rdns": { "type": "keyword" },
+        "geoip": {
+          "properties": {
+            "location": { "type": "geo_point" },
+            "country_name": { "type": "keyword" },
+            "country_iso_code": { "type": "keyword" },
+            "city_name": { "type": "keyword" }
+          }
+        },
+        "reputation": {
+          "properties": {
+            "score": { "type": "integer" },
+            "level": { "type": "keyword" },
+            "source": { "type": "keyword" },
+            "reports_count": { "type": "integer" },
+            "is_tor": { "type": "boolean" }
+          }
+        },
+        "detections": {
+          "properties": {
+            "patterns": { "type": "keyword" },
+            "session_actor": { "type": "keyword" },
+            "avg_command_interval_sec": { "type": "float" },
+            "is_credential_stuffing": { "type": "boolean" },
+            "is_common_wordlist": { "type": "boolean" },
+            "is_downloader": { "type": "boolean" }
+          }
+        },
+        "mitre_attack": {
+          "type": "nested",
+          "properties": {
+            "technique_id": { "type": "keyword" },
+            "technique_name": { "type": "keyword" },
+            "tactic": { "type": "keyword" }
+          }
+        },
+        "mitre_technique_ids": { "type": "keyword" },
+        "mitre_technique_names": { "type": "keyword" },
+        "simulated": { "type": "boolean" }
+      }
+    }
+  }
+}

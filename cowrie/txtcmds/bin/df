@@ -1,0 +1,5 @@
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1        49G   17G   32G  35% /
+tmpfs           1.9G     0  1.9G   0% /dev/shm
+tmpfs           384M  1.2M  383M   1% /run
+/dev/vdb1       100G   24G   76G  24% /var/backups

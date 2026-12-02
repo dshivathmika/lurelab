@@ -1,0 +1,5 @@
+127.0.0.1 localhost
+127.0.1.1 prod-web-eu-01.internal prod-web-eu-01
+10.42.8.14 prod-web-eu-01
+10.42.8.20 prod-db-eu-01.internal
+10.42.8.30 prod-redis-eu-01.internal

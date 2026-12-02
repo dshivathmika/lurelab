@@ -1,0 +1,19 @@
+# Simulated believable weak credentials for session capture
+# Format: user:uid:password (supports /regex/ or !deny or * wildcard)
+root:x:!toor
+root:x:123456
+root:x:admin
+root:x:password
+root:x:password123
+root:x:qwerty
+root:x:ubuntu
+admin:x:admin
+admin:x:admin123
+admin:x:password123
+ubuntu:x:ubuntu
+ubuntu:x:ubuntu123
+deploy:x:deploy2024
+postgres:x:postgres
+test:x:test
+user:x:user
+guest:x:guest

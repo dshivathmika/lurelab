@@ -1,0 +1,7 @@
+USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root           1  0.0  0.2 167920 11204 ?        Ss   Nov18   0:14 /sbin/init
+root         412  0.0  0.3  15428  6420 ?        Ss   Nov18   0:03 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups
+www-data     819  0.1  0.8  55420 16840 ?        S    Nov18   4:21 nginx: worker process
+postgres     902  0.2  2.4 218400 98210 ?        Ss   Nov18   8:12 /usr/lib/postgresql/14/bin/postgres
+deploy      1104  0.4  1.9 412800 76400 ?        Ssl  Nov18  19:02 /usr/bin/python3 /opt/app/server.py
+root        1488  0.0  0.1   8940  3420 pts/0    Rs+  14:15   0:00 ps aux

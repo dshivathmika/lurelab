@@ -1,0 +1,24 @@
+# Secrets and runtime state
+.env
+*.mmdb
+*.sqlite
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Generated logs, downloads, and reports
+data/
+logs/
+reports/*.pdf
+reports/*.md
+!reports/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
